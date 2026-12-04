@@ -20,9 +20,10 @@
     overflow-y: auto;
     color: var(--text);
     opacity: 0;
-    transition: opacity 0.28s ease;
+    /* The glass goes once the window has faded out (base.css). */
+    transition: opacity 0.28s ease, backdrop-filter 0s 0.3s, -webkit-backdrop-filter 0s 0.3s;
 }
-.settings-panel.open .settings-card { opacity: 1; }
+.settings-panel.open .settings-card { opacity: 1; transition: opacity 0.28s ease; }
 /* The language picker, at the far end of the title bar */
 .settings-lang { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--text-2); }
 .settings-bar .settings-select { cursor: pointer; }

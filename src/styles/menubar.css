@@ -110,9 +110,15 @@
     transform: scale(0.96) translateY(-6px);
     transform-origin: top right;
     pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.24s var(--ease-spring), backdrop-filter 0s 0.24s, -webkit-backdrop-filter 0s 0.24s;
+    will-change: opacity;
+}
+.cal-popover.open {
+    opacity: 1; transform: none; pointer-events: auto;
     transition: opacity 0.2s ease, transform 0.24s var(--ease-spring);
 }
-.cal-popover.open { opacity: 1; transform: none; pointer-events: auto; }
+/* Closed, no glass once faded out, as a closed window (base.css). */
+.cal-popover:not(.open) { backdrop-filter: none; -webkit-backdrop-filter: none; }
 .cal-head {
     display: flex; align-items: center; justify-content: space-between;
     margin-bottom: 12px;

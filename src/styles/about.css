@@ -27,9 +27,10 @@
     overflow: hidden;
     color: var(--color-name);
     opacity: 0;
-    transition: opacity 0.28s ease;
+    /* The glass goes once the window has faded out (base.css). */
+    transition: opacity 0.28s ease, backdrop-filter 0s 0.3s, -webkit-backdrop-filter 0s 0.3s;
 }
-.about-panel.open .card { opacity: 1; }
+.about-panel.open .card { opacity: 1; transition: opacity 0.28s ease; }
 
 
 /* Hero: app icon + product name, laid out like macOS "About This Mac". */

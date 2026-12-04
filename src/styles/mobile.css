@@ -45,5 +45,8 @@
 
     /* No hover lift on touch; the JS press-scale still gives tap feedback. */
     .desktop-icon:hover { background: none; transform: none; }
-    .desktop-icon:hover .icon-art { filter: var(--icon-shadow); }
+    html:not(.shade-ready) .desktop-icon:hover .icon-art { filter: var(--icon-shadow); }
+    .shade-ready .desktop-icon:hover .icon-edge { filter: var(--icon-edge); }
+    .shade-ready .desktop-icon:hover .icon-art::before { opacity: 1; }
+    .shade-ready .desktop-icon:hover .icon-art::after  { opacity: 0; visibility: hidden; }
 }

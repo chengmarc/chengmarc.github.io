@@ -45,18 +45,57 @@
        traces the edge (does most of the work on busy or light
        wallpaper), a tight contact shadow, and a soft ambient one. Kept
        light, as macOS draws them in its light appearance. */
-    --icon-shadow: drop-shadow(0 0 0.5px var(--k-30))
-                   drop-shadow(0 1px 1.5px var(--k-18))
-                   drop-shadow(0 4px 8px var(--k-18));
-    --icon-shadow-lift: drop-shadow(0 0 0.5px var(--k-30))
-                        drop-shadow(0 2px 3px var(--k-18))
-                        drop-shadow(0 9px 16px var(--k-30));
+    --icon-edge:      drop-shadow(0 0 0.5px var(--k-30))
+                      drop-shadow(0 1px 1.5px var(--k-18));
+    --icon-edge-lift: drop-shadow(0 0 0.5px var(--k-30))
+                      drop-shadow(0 2px 3px var(--k-18));
+    --icon-shadow:      var(--icon-edge)      drop-shadow(0 4px 8px var(--k-18));
+    --icon-shadow-lift: var(--icon-edge-lift) drop-shadow(0 9px 16px var(--k-30));
 }
 .icon-art {
     position: relative;
     display: block;
     filter: var(--icon-shadow);
     transition: filter 0.18s ease;
+}
+/* The same shadow, pre-painted (favicon.js). The ambient shadow, the wide
+   blur, is the costly part: favicon.js draws it once per tile size, as images,
+   from --icon-shadow and --icon-shadow-lift, and sets them on the page as
+   --shade-<size> and --shade-<size>-lift; .shade-ready on <html> then switches
+   every icon to them, so the blur isn't redone every time an icon is
+   repainted. Lifting cross-fades the two. The hairline and the contact shadow
+   (--icon-edge) stay a live filter, on .icon-edge: they hug the tile's edge to
+   the device pixel, wherever the icon sits, and blurs that tight cost little.
+   --shade-sizes lists every size .icon-art is given, and each size picks its
+   images: 68px by default, just below; All Apps' 60px beside its width
+   (apps.css). Each image covers just as far round the tile as its shadow
+   reaches: favicon.js sets that too, as --shade-inset and --shade-lift-inset. */
+:root { --shade-sizes: 68 60; }
+.icon-art { --shade: var(--shade-68); --shade-lift: var(--shade-68-lift); }
+/* In flow, filling the icon: not positioned. In Safari a positioned box
+   between the icon's filter and the tile's mask stops the page painting. */
+.icon-edge { display: block; height: 100%; }
+/* Isolated, as the filter made it, so the shade can sit at z-index -1:
+   under the tile, but over whatever is behind the icon. */
+.shade-ready .icon-art { filter: none; isolation: isolate; }
+.shade-ready .icon-edge { filter: var(--icon-edge); transition: filter 0.18s ease; }
+.shade-ready .icon-art::before,
+.shade-ready .icon-art::after {
+    content: '';
+    position: absolute;
+    inset: var(--shade-inset);
+    z-index: -1;
+    pointer-events: none;
+    background: var(--shade) center / 100% 100% no-repeat;
+    transition: opacity 0.18s ease;
+}
+/* The lifted one: hidden, not just transparent, at rest (once faded out) — a
+   GPU still draws a transparent box, offscreen, for every icon. */
+.shade-ready .icon-art::after {
+    inset: var(--shade-lift-inset);
+    background-image: var(--shade-lift);
+    opacity: 0; visibility: hidden;
+    transition: opacity 0.18s ease, visibility 0s 0.18s;
 }
 .icon-tile {
     position: absolute; inset: 0;
@@ -83,8 +122,14 @@
         rgba(0,0,0,0.12) 100%);
 }
 /* Lift on hover: shadow deepens as the icon scales up. */
-.desktop-icon:hover .icon-art,
-.dock-icon:hover    .icon-art { filter: var(--icon-shadow-lift); }
+html:not(.shade-ready) .desktop-icon:hover .icon-art,
+html:not(.shade-ready) .dock-icon:hover    .icon-art { filter: var(--icon-shadow-lift); }
+.shade-ready .desktop-icon:hover .icon-edge,
+.shade-ready .dock-icon:hover    .icon-edge { filter: var(--icon-edge-lift); }
+.shade-ready .desktop-icon:hover .icon-art::before,
+.shade-ready .dock-icon:hover    .icon-art::before { opacity: 0; }
+.shade-ready .desktop-icon:hover .icon-art::after,
+.shade-ready .dock-icon:hover    .icon-art::after  { opacity: 1; visibility: inherit; transition: opacity 0.18s ease; }
 /* Colour plate = the favicon blown up and blurred until it is nearly
    flat. A milder blur leaves a smeared halo that frames the logo
    like a second tile. */

@@ -269,16 +269,131 @@ function sizeSharp(sharp) {
 	sharp.style.top = sharp.style.left = (100 - size) / 2 + '%';
 }
 
-// Shared scaffold: span.icon-art (shadow) > span.icon-tile (squircle mask)
+// Shared scaffold: span.icon-art (shadow) > span.icon-edge (the shadow's tight
+// part, once the rest is pre-painted) > span.icon-tile (squircle mask)
 // wrapping a blurred bloom + a crisp sharp img.
 function iconArtShell() {
 	const wrap  = document.createElement('span'); wrap.className = 'icon-art';
+	const edge  = document.createElement('span'); edge.className = 'icon-edge';
 	const tile  = document.createElement('span'); tile.className = 'icon-tile';
 	const bloom = document.createElement('img');  bloom.className = 'icon-bloom'; bloom.alt = ''; bloom.decoding = 'async';
 	const sharp = document.createElement('img');  sharp.className = 'icon-sharp'; sharp.alt = ''; sharp.decoding = 'async';
 	sharp.addEventListener('load', () => sizeSharp(sharp));
-	tile.appendChild(bloom); tile.appendChild(sharp); wrap.appendChild(tile);
+	tile.appendChild(bloom); tile.appendChild(sharp); edge.appendChild(tile); wrap.appendChild(edge);
 	return { wrap, bloom, sharp };
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Pre-painted shadow
+// ─────────────────────────────────────────────────────────────────────
+// The tile's shadow is three stacked drop-shadow() filters, and a wide blur is
+// costly to rasterize. As a CSS filter it is recomputed whenever an icon is
+// repainted: every hover, every frame of the dock's magnification, every
+// scroll and opening of All Apps, dozens of icons at a time. That was most of
+// what made the page slow on a modest GPU.
+//
+// But the tile is opaque inside its squircle, so its shadow depends on the
+// tile's size alone. So for each size the stylesheet gives a tile
+// (--shade-sizes), the very same filters (read from the stylesheet) run once
+// through a canvas — the browser's own filter code — at the screen's pixel
+// density, and the wide ambient shadow is set as --shade-<size> and
+// --shade-<size>-lift on the page: plain images, which cost next to nothing to
+// repaint. The tight part of the shadow stays live (icons.css says why).
+// .shade-ready on <html> switches every icon over at once. Until then, and in
+// a browser without canvas filters, the CSS filter draws it, so an icon looks
+// the same either way.
+const canPrepaint = (() => {
+	const c = document.createElement('canvas').getContext('2d');
+	if (!c || !('filter' in c)) return false;
+	c.filter = 'blur(1px)';
+	return c.filter === 'blur(1px)';
+})();
+
+// A CSS filter's lengths scaled by k: canvas filters measure in canvas pixels.
+const scalePx = (filter, k) => filter.replace(/(-?\d*\.?\d+)px/g, (_, n) => (n * k) + 'px');
+
+// How far `filter`'s drop shadows reach past the tile, [top, right, bottom,
+// left] in px, as the browser bounds them: each shadow spreads 3σ (σ is half
+// its blur) round what it falls from, shifted by its offset; stacked, each
+// falls from all that is above it. Rounded up, with a pixel to spare.
+function shadowReach(filter) {
+	let t = 0, r = 0, b = 0, l = 0;
+	const len = String.raw`(-?[\d.]+)(?:px)?`;
+	for (const [, x, y, blur = 0] of filter.matchAll(new RegExp(String.raw`drop-shadow\((?:[^()]|\([^()]*\))*?${len}\s+${len}(?:\s+${len})?`, 'g'))) {
+		const s = 1.5 * blur;
+		t = Math.max(t, t + s - y); b = Math.max(b, b + s + +y);
+		l = Math.max(l, l + s - x); r = Math.max(r, r + s + +x);
+	}
+	return [t, r, b, l].map(v => Math.ceil(v) + 1);
+}
+
+// The ambient shadow alone for a w×w tile, `reach` px round it: the image
+// that, drawn under the tile and its live edge shadows, looks as the tile does
+// under `filter`. Drop shadows stack: each falls from all that is above it. So
+// on a white squircle, `edge` alone gives coverage E, the whole filter
+// F = E + (1 − E)·S; the shadows are black, so S = (F − E) / (1 − E) is all
+// there is to keep. Resolves to an object URL, or null.
+function paintShadow(squircle, w, filter, edge, reach, dpr) {
+	const [t, r, b, l] = reach;
+	const cw = Math.ceil((w + l + r) * dpr), ch = Math.ceil((w + t + b) * dpr);
+	const kx = cw / (w + l + r), ky = ch / (w + t + b);   // canvas px per px, ≈ dpr
+	const canvas = () => Object.assign(document.createElement('canvas'), { width: cw, height: ch });
+	const shape = canvas(), sc = shape.getContext('2d');
+	sc.setTransform(kx * w / 100, 0, 0, ky * w / 100, kx * l, ky * t);
+	sc.fill(squircle);
+	const through = f => {
+		const x = canvas().getContext('2d', { willReadFrequently: true });
+		x.filter = scalePx(f, kx);
+		x.drawImage(shape, 0, 0);
+		return x;
+	};
+	const lit = through(filter), img = lit.getImageData(0, 0, cw, ch), F = img.data;
+	const E = through(edge).getImageData(0, 0, cw, ch).data;
+	for (let i = 3; i < F.length; i += 4) {
+		const s = E[i] === 255 ? 0 : (F[i] - E[i]) / (255 - E[i]);
+		F[i - 3] = F[i - 2] = F[i - 1] = 0;
+		F[i] = Math.round(255 * Math.min(1, Math.max(0, s)));
+	}
+	lit.filter = 'none';
+	lit.putImageData(img, 0, 0);
+	return new Promise(res => lit.canvas.toBlob(b => res(b && URL.createObjectURL(b)), 'image/png'));
+}
+
+// Paint both shadows, at rest and lifted, for every tile size, at the current
+// pixel density, unless they're painted at it already; then switch the page
+// over. Each image covers just the shadow's reach (--shade-inset,
+// --shade-lift-inset), so an icon's painted area is no larger than under the
+// filter.
+let shadedAt = 0;
+function shadeIcons() {
+	const dpr = window.devicePixelRatio || 1;
+	if (dpr === shadedAt) return;
+	shadedAt = dpr;
+	try { paintShades(dpr); } catch (_) {}   // the CSS filters stay, as without canvas filters
+}
+function paintShades(dpr) {
+	const root = document.documentElement, css = v => getComputedStyle(root).getPropertyValue(v);
+	const squircle = new Path2D(/\sd='([^']+)'/.exec(decodeURIComponent(css('--squircle')))[1]);
+	const sizes = css('--shade-sizes').trim().split(/\s+/).map(Number).filter(Boolean);
+	const states = [['', css('--icon-shadow'), css('--icon-edge')],
+	                ['-lift', css('--icon-shadow-lift'), css('--icon-edge-lift')]]
+		.map(([name, filter, edge]) => ({ name, filter, edge, reach: shadowReach(filter) }));
+	Promise.all(sizes.flatMap(w => states.map(st => paintShadow(squircle, w, st.filter, st.edge, st.reach, dpr))))
+		.then(urls => {
+			if (urls.some(u => !u) || shadedAt !== dpr) return;   // failed, or a newer density took over
+			states.forEach(st => root.style.setProperty(`--shade${st.name}-inset`, st.reach.map(v => -v + 'px').join(' ')));
+			sizes.forEach((w, i) => states.forEach((st, j) =>
+				root.style.setProperty(`--shade-${w}${st.name}`, `url("${urls[i * states.length + j]}")`)));
+			root.classList.add('shade-ready');
+		}, () => {});
+	matchMedia(`(resolution: ${dpr}dppx)`).addEventListener('change', shadeIcons, { once: true });
+}
+// A new pixel density — another screen, or the page zoomed — paints them
+// again, sharp at the new size. The media query says so; a zoom also resizes
+// the page, which covers a browser that doesn't.
+if (canPrepaint) {
+	shadeIcons();
+	window.addEventListener('resize', shadeIcons);
 }
 
 // Tile for the link at `url`: gray placeholder first, then the resolved icon.

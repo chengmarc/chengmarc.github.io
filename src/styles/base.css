@@ -183,6 +183,13 @@ body::after {
     color: var(--text);
     box-shadow: var(--shadow-window);
 }
+/* Closed, a window is transparent, but the browser would still blur what's
+   behind its glass on every frame. So once it has faded out it drops the blur
+   (about.css and settings.css hold it until then), and it keeps its layer
+   (will-change), so that it opens again without being redrawn. The same goes
+   for the calendar (menubar.css), the toast (apps.css) and Welcome. */
+.window .window-glass { will-change: opacity; }
+.window:not(.open) .window-glass { backdrop-filter: none; -webkit-backdrop-filter: none; }
 .window-bar {
     display: flex;
     align-items: center;

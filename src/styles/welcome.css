@@ -25,9 +25,11 @@
     color: var(--text-2);
     text-align: center;
     transform: scale(0.96) translateY(8px);
-    transition: transform 0.3s var(--ease-spring);
+    transition: transform 0.3s var(--ease-spring), backdrop-filter 0s 0.3s, -webkit-backdrop-filter 0s 0.3s;
 }
-.welcome.open .welcome-card { transform: none; }
+.welcome.open .welcome-card { transform: none; transition: transform 0.3s var(--ease-spring); }
+/* Closed, no glass: it would still be blurred on every frame (base.css). */
+.welcome:not(.open) .welcome-card { backdrop-filter: none; -webkit-backdrop-filter: none; }
 .welcome-icon { display: block; margin: 0 auto 14px; }
 .welcome-card h2 { margin: 0 0 10px; font-size: 1.15rem; font-weight: 600; color: var(--text); }
 .welcome-card p { margin: 0 0 8px; font-size: 0.86rem; line-height: 1.5; }
