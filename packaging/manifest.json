@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Home Page OS",
   "short_name": "Home Page OS",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "The only home page you need. Your bookmarks, synced from your browser, laid out as a desktop on every new tab. No account needed.",
   "homepage_url": "https://github.com/chengmarc/chengmarc.github.io",
   "icons": {
