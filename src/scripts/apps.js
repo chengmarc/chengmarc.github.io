@@ -58,7 +58,15 @@ function appTile(link, bi, li, onDesk) {
 	);
 }
 
+// Everything the tiles are built from: the categories and their links, which
+// links are on the desktop (their ✓), and the words of the current language.
+// While it's the same, the tiles already built are the tiles there'd be.
+const appsBuiltFrom = () => JSON.stringify([cats(), S.desktopIcons.map(i => i.url),
+	t('apps.more'), t('apps.emptyCategory'), t('apps.noResults')]);
+let appsBuilt = null;
+
 function renderAllApps() {
+	appsBuilt = appsBuiltFrom();
 	const scroll = $('allAppsScroll');
 	const keep   = scroll.scrollTop;
 	const onDesk = new Set(S.desktopIcons.map(i => i.url));
@@ -108,9 +116,17 @@ function filterApps(query) {
 }
 
 // ── Open / close ──────────────────────────────────────────────────────
+// The tiles are built again only if something they show has changed since:
+// building a hundred of them was most of the hitch at the start of the
+// opening on a slower machine. Kept, they're as a fresh build would be: the
+// search is cleared on closing, and only a just-added app's bounce stays.
 function openAllApps() {
 	$('appsSearch').value = '';
-	renderAllApps();
+	if (appsBuiltFrom() !== appsBuilt) renderAllApps();
+	else {
+		$('allAppsScroll').querySelectorAll('.lp-pop').forEach(n => n.classList.remove('lp-pop'));
+		filterApps('');
+	}
 	$('allAppsScroll').scrollTop = 0;
 	$('allApps').classList.add('open');
 	setTimeout(() => $('appsSearch').focus(), 60);
