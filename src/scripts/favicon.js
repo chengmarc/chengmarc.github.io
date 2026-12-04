@@ -397,10 +397,18 @@ if (canPrepaint) {
 }
 
 // Tile for the link at `url`: gray placeholder first, then the resolved icon.
-// The bloom follows the sharp layer, except for the placeholder's mark.
+// An icon saved on an earlier visit goes on at once instead: All Apps builds
+// its tiles again on every opening, and waiting for the check (step 1 of
+// applyFavicon) flashed the placeholder, in Firefox for a good tenth of a
+// second. Should it no longer load, the placeholder stands in while the
+// lookup runs. The bloom follows the sharp layer, except for the placeholder's
+// mark.
 function iconArt(url) {
 	const { wrap, bloom, sharp } = iconArtShell();
-	showPlaceholderIcon(bloom, sharp);
+	const saved = faviconCache[iconKey(url)];
+	if (saved) { sharp.src = saved; bloom.src = saved; }
+	else showPlaceholderIcon(bloom, sharp);
+	sharp.addEventListener('error', () => showPlaceholderIcon(bloom, sharp));
 	applyFavicon(sharp, url, () => showPlaceholderIcon(bloom, sharp));
 	sharp.addEventListener('load', () => {
 		if (sharp.src.endsWith(PLACEHOLDER_GLYPH)) return;
